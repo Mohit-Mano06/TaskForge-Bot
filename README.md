@@ -135,8 +135,9 @@ Set `backend` to `lavalink` to test Lavalink playback. The optional `MUSIC_BACKE
 
 ### 📣 Announcements
 
-- `$announce <version> <type> <message>`: Publish a release or update announcement.
-- `$latest`: View the latest saved announcement.
+- `$announce <what changed>`: Draft a release. The bot suggests the release type and next semantic version; approve the preview to publish and save it.
+- `$notice <message>`: Draft a versionless announcement for downtime, maintenance, bot news, upcoming changes, or other updates. Approve the preview to post it without changing release history.
+- `$latest`: View the latest saved release (service notices are not included).
 
 ### ⏰ Productivity & Utilities
 
