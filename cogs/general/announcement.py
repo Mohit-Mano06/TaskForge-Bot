@@ -1,152 +1,199 @@
-import discord
-from discord.ext import commands
-from discord import app_commands
-from cogs.admin.config import DEV_GUILD_ID, ANNOUNCEMENT_CHANNEL_ID, OWNER_ID
-from mistralai.client import Mistral
 import json
 import os
+import re
+
+import discord
+from discord.ext import commands
+from mistralai.client import Mistral
+
+from cogs.admin.config import ANNOUNCEMENT_CHANNEL_ID, DEV_GUILD_ID
 import database
+
+
+RELEASE_TYPES = {
+    "major": "🔥 Major Release",
+    "feature": "✨ New Feature",
+    "patch": "🔧 Patch Update",
+    "hotfix": "⚡ Hotfix",
+}
+
+
+def next_version(current: str | None, release_type: str) -> str:
+    """Return the next semantic version, accepting older two-part versions."""
+    match = re.fullmatch(r"v?(\d+)\.(\d+)(?:\.(\d+))?", current or "")
+    major, minor, patch = (map(int, match.groups(default="0")) if match else (0, 0, 0))
+    if release_type == "major":
+        return f"{major + 1}.0.0"
+    if release_type == "feature":
+        return f"{major}.{minor + 1}.0"
+    return f"{major}.{minor}.{patch + 1}"
+
+
+class AnnouncementReview(discord.ui.View):
+    """Hold a draft for explicit owner approval before publishing."""
+
+    def __init__(self, cog: "Announcement", ctx: commands.Context, draft: dict):
+        super().__init__(timeout=180)
+        self.cog = cog
+        self.ctx = ctx
+        self.draft = draft
+        self.review_message: discord.Message | None = None
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.ctx.author.id:
+            await interaction.response.send_message("Only the person who started this draft can review it.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="Publish", style=discord.ButtonStyle.success, emoji="📣")
+    async def publish(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.defer(ephemeral=True)
+        try:
+            if self.draft["kind"] == "release":
+                latest = await database.get_latest_release(getattr(self.cog.bot, "db_pool", None))
+                current_version = latest.get("version") if latest else "0.0.0"
+                expected_version = next_version(current_version, self.draft["release_type"])
+                if expected_version != self.draft["release_data"]["version"]:
+                    return await interaction.followup.send(
+                        f"Release history changed while this draft was open. The next version is now v{expected_version}; create a fresh draft to review it.",
+                        ephemeral=True,
+                    )
+            channel = self.cog.bot.get_channel(ANNOUNCEMENT_CHANNEL_ID) or await self.cog.bot.fetch_channel(ANNOUNCEMENT_CHANNEL_ID)
+            published = await channel.send(self.draft["text"])
+            if self.draft["kind"] == "release":
+                await published.add_reaction("🔥")
+                await database.save_release(getattr(self.cog.bot, "db_pool", None), self.draft["release_data"])
+            for item in self.children:
+                item.disabled = True
+            if self.review_message:
+                await self.review_message.edit(view=self)
+            await interaction.followup.send("Announcement published.", ephemeral=True)
+        except Exception as exc:
+            await interaction.followup.send(f"Could not publish: {exc}", ephemeral=True)
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
+        for item in self.children:
+            item.disabled = True
+        await interaction.response.edit_message(content="Draft cancelled.", view=self)
+
+    async def on_timeout(self):
+        for item in self.children:
+            item.disabled = True
+        if self.review_message:
+            try:
+                await self.review_message.edit(view=self)
+            except discord.HTTPException:
+                pass
 
 
 class Announcement(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
-        self.client = Mistral(api_key=os.getenv("MISTRAL_TOKEN"))
+        token = os.getenv("MISTRAL_TOKEN")
+        self.client = Mistral(api_key=token) if token else None
 
-        self.announce_prompt = """
-        You are a ghost-writer for the admin of TaskForge — a custom Discord bot built and maintained by Mohit for his Discord server.
+    async def _review(self, ctx: commands.Context, draft: dict):
+        view = AnnouncementReview(self, ctx, draft)
+        view.review_message = await ctx.send(draft["preview"], view=view)
 
-        Your job is to write the body of a bot update announcement that the admin will post in the server's announcement channel.
-        The audience is the server members — regular Discord users who use TaskForge's features like music, AI chat, DJ, reminders, etc.
+    async def _release_draft(self, message: str) -> dict:
+        latest = await database.get_latest_release(getattr(self.bot, "db_pool", None))
+        previous_version = latest.get("version") if latest else "0.0.0"
+        release_type = "patch"
+        description = message
+        ai_generated = False
 
-        The admin gives you:
-        1. The update type (major / feature / patch / hotfix)
-        2. A short raw developer note explaining what changed
+        if self.client:
+            prompt = (
+                "Classify this shipped bot update as exactly one of major, feature, patch, hotfix. "
+                "major means a broad breaking change or milestone; feature means a user-facing capability; "
+                "patch means a small improvement; hotfix means an urgent repair to a live issue. "
+                "Write a friendly, accurate announcement body in at most 60 words. Do not invent details. "
+                'Return only JSON with keys "type" and "description".\nDeveloper note: ' + message
+            )
+            try:
+                response = await self.client.chat.complete_async(
+                    model="open-mistral-7b",
+                    messages=[{"role": "user", "content": prompt}],
+                )
+                content = response.choices[0].message.content.strip()
+                content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content)
+                result = json.loads(content)
+                if result.get("type") in RELEASE_TYPES and result.get("description"):
+                    release_type = result["type"]
+                    description = result["description"].strip()
+                    ai_generated = True
+            except Exception as exc:
+                print(f"[Announce] AI suggestion failed; using patch suggestion and raw note. Error: {exc}")
 
-        Your job is to turn that raw note into a clean, well-written announcement that feels personal, direct, and natural —
-        like the bot owner themselves wrote it to their community, not a corporate press release.
-
-        Tone guide based on update type:
-        - major: Exciting and proud. This is a big milestone. Make the community feel the hype.
-        - feature: Friendly and enthusiastic. "Hey, something new just dropped!" energy.
-        - patch: Straightforward and clean. "Small improvement, here's what changed." No fluff.
-        - hotfix: Calm and transparent. Acknowledge something was broken, confirm it's fixed now.
-
-        Writing rules:
-        - Use first-person plural (“We added…”, “We fixed…”)
-        - Start direct, no filler
-        - Expand into 1–2 short sentences max
-        - Keep tone simple, not exaggerated
-        - Optional light emoji (0–1)
-        - Use **bold** only if needed
-        - Under 60 words
-        - No version/title
-        - Output only announcement body
-        """
-
+        version = next_version(previous_version, release_type)
+        label = RELEASE_TYPES[release_type]
+        announcement_text = (
+            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"🚀 **TaskForge v{version}** — {label}\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            f"{description}"
+        )
+        if ai_generated:
+            announcement_text += "\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n🤖 *AI-crafted by TaskForge*"
+        release_data = {
+            "version": version,
+            "type": label,
+            "message": message,
+            "ai_description": description,
+            "timestamp": str(discord.utils.utcnow()),
+        }
+        return {
+            "kind": "release",
+            "release_type": release_type,
+            "preview": f"**Release preview** (previous: v{previous_version})\n\n{announcement_text}",
+            "text": announcement_text,
+            "release_data": release_data,
+        }
 
     @commands.command(name="announce")
     @commands.is_owner()
-    async def announce(self, ctx: commands.Context, version: str, release_type: str, *, message: str = None):
+    async def announce(self, ctx: commands.Context, *, message: str = None):
+        """Draft a release announcement; use `$notice` for a versionless announcement."""
+        if not ctx.guild or ctx.guild.id != DEV_GUILD_ID:
+            return await ctx.send("You can only draft announcements in the developer server.", delete_after=7)
         if not message:
-            await ctx.send("Please provide an announcement message.", delete_after=5)
-            return
+            return await ctx.send("Give me a short note about what changed. Use `$notice <message>` for a non-release announcement.", delete_after=10)
+        async with ctx.typing():
+            draft = await self._release_draft(message)
+        await self._review(ctx, draft)
 
-        if ctx.guild.id != DEV_GUILD_ID:
-            return await ctx.send("You can't use this command here!", delete_after=5)
-
-        release_types = {
-            "major": "🔥 Major Release",
-            "feature": "✨ New Feature",
-            "patch": "🔧 Patch Update",
-            "hotfix": "⚡ Hotfix"
+    @commands.command(name="notice")
+    @commands.is_owner()
+    async def notice(self, ctx: commands.Context, *, message: str = None):
+        """Draft a versionless announcement that does not enter release history."""
+        if not ctx.guild or ctx.guild.id != DEV_GUILD_ID:
+            return await ctx.send("You can only draft announcements in the developer server.", delete_after=7)
+        if not message:
+            return await ctx.send("Give me the notice to post, such as downtime, maintenance, news, or an upcoming change.", delete_after=7)
+        draft = {
+            "kind": "notice",
+            "text": f"📢 **TaskForge Update**\n\n{message}",
+            "preview": f"**Notice preview**\n\n📢 **TaskForge Update**\n\n{message}",
         }
+        await self._review(ctx, draft)
 
-        if release_type not in release_types:
-            return await ctx.send(
-                "Invalid release type.\nUse: major | feature | patch | hotfix",
-                delete_after=7
-            )
-
-        try:
-            # Generate AI announcement body
-            async with ctx.typing():
-                ai_description = message  # fallback if AI fails
-                try:
-                    user_prompt = (
-                        f"Update type: {release_type}\n"
-                        f"Developer note: {message}"
-                    )
-                    response = await self.client.chat.complete_async(
-                        model="open-mistral-7b",
-                        messages=[
-                            {"role": "system", "content": self.announce_prompt},
-                            {"role": "user", "content": user_prompt}
-                        ]
-                    )
-                    ai_description = response.choices[0].message.content.strip()
-                except Exception as ai_err:
-                    print(f"[Announce] AI generation failed, using raw message. Error: {ai_err}")
-
-            channel = self.bot.get_channel(ANNOUNCEMENT_CHANNEL_ID) or await self.bot.fetch_channel(ANNOUNCEMENT_CHANNEL_ID)
-
-            announcement_text = (
-                f"━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"🚀 **TaskForge v{version}** — {release_types[release_type]}\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                f"{ai_description}\n\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"🤖 *AI-crafted by TaskForge*"
-            )
-
-            announcement_message = await channel.send(announcement_text)
-            await announcement_message.add_reaction("🔥")
-
-            # Save to versions.json (store both raw note and AI text)
-            data = {
-                "version": version,
-                "type": release_types[release_type],
-                "message": message,
-                "ai_description": ai_description,
-                "timestamp": str(discord.utils.utcnow())
-            }
-
-            await database.save_release(getattr(self.bot, "db_pool", None), data)
-
-            await ctx.send("✅ AI Announcement sent successfully!", delete_after=5)
-
-        except Exception as e:
-            await ctx.send(f"❌ Error: {str(e)}", delete_after=10)
-
-
-    @commands.command()
-    async def latest(self, ctx):
+    @commands.command(name="latest")
+    async def latest(self, ctx: commands.Context):
         latest_release = await database.get_latest_release(getattr(self.bot, "db_pool", None))
         if not latest_release:
             return await ctx.send("❌ No release data found or it's corrupted.", delete_after=5)
 
-        # Show AI description if available, else raw message
         description = latest_release.get("ai_description", latest_release["message"])
-
         embed = discord.Embed(
             title=f"🚀 TaskForge v{latest_release['version']}",
             description=description,
             color=discord.Color.green(),
-            timestamp=discord.utils.utcnow()
+            timestamp=discord.utils.utcnow(),
         )
-
-        embed.add_field(
-            name="Release Type",
-            value=latest_release['type'],
-            inline=False
-        )
-
-        embed.add_field(
-            name="Released on",
-            value=latest_release['timestamp'],
-            inline=False
-        )
-
+        embed.add_field(name="Release Type", value=latest_release["type"], inline=False)
+        embed.add_field(name="Released on", value=latest_release["timestamp"], inline=False)
         await ctx.send(embed=embed)
 
 
