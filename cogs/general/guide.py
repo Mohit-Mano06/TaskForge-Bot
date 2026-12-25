@@ -17,10 +17,11 @@ class SetupGuide(commands.Cog):
         embed1.add_field(
             name="📋 Prerequisites",
             value=(
-                "• Python **3.12+**\n"
+                "• Python **3.14+**\n"
                 "```bash\npython --version\n```\n"
                 "• Git\n"
-                "• FFmpeg (for music features)"
+                "• FFmpeg and Deno (for music features)\n"
+                "• Or just Docker (see the README)"
             ),
             inline=False
         )
@@ -46,7 +47,6 @@ class SetupGuide(commands.Cog):
             value=(
                 "**Recommended: Using `uv`**\n"
                 "```bash\n"
-                "uv init\n"
                 "uv sync\n"
                 "```\n"
                 "**Alternative: Standard Python**\n"
@@ -79,7 +79,7 @@ class SetupGuide(commands.Cog):
             name="Environment Variable",
             value=(
                 "Create a `.env` file:\n"
-                "```env\nDISCORD_TOKEN=your_bot_token_here\n```"
+                "```env\nTOKEN=your_bot_token_here\n```"
             ),
             inline=False
         )

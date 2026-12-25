@@ -1,14 +1,10 @@
 discord.py[voice]
-discord.py
 urllib3
-yt-dlp
+yt-dlp[default]
 python-dotenv
 mistralai
 aiofiles
 asyncpg
-wavelink>=3.5.2,<4
-psutil 
-
-#PyNaCl
+psutil
 rich
 aiohttp

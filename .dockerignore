@@ -1,0 +1,17 @@
+.git
+.github
+.venv
+discord_bot_env
+**/__pycache__
+.env
+**/cookies.txt
+cogs/admin/warnings.json
+data/maintenance.json
+data/health_watch.json
+data/giveaway_entries.json
+data/warnings.json
+idea
+tests
+scripts
+*.md
+!data/identity.md

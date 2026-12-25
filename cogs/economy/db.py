@@ -1,5 +1,4 @@
 import asyncpg
-from datetime import datetime, timezone
 
 
 async def ensure_economy_schema(pool: asyncpg.Pool):
@@ -619,37 +618,6 @@ async def get_economy_leaderboard(pool, guild_id, limit=10):
             str(guild_id), limit
         )
         return [dict(row) for row in rows]
-
-
-async def record_achievement(pool, user_id, guild_id, achievement_id, name, reward_coins=0, reward_xp=0):
-    """Awards an achievement once, including its configured rewards."""
-    user_id, guild_id = str(user_id), str(guild_id)
-    async with pool.acquire() as conn:
-        async with conn.transaction():
-            await conn.execute(
-                "INSERT INTO public.economy_achievements (achievement_id, name) "
-                "VALUES ($1, $2) ON CONFLICT (achievement_id) DO UPDATE SET name = EXCLUDED.name",
-                achievement_id, name
-            )
-            inserted = await conn.fetchval(
-                "INSERT INTO public.economy_user_achievements "
-                "(user_id, guild_id, achievement_id) VALUES ($1, $2, $3) "
-                "ON CONFLICT (user_id, guild_id, achievement_id) DO NOTHING RETURNING achievement_id",
-                user_id, guild_id, achievement_id
-            )
-            if not inserted:
-                return False
-            if reward_coins:
-                await conn.execute(
-                    "UPDATE public.economy_users SET wallet = wallet + $3, updated_at = NOW() "
-                    "WHERE user_id = $1 AND guild_id = $2", user_id, guild_id, reward_coins
-                )
-            if reward_xp:
-                await conn.execute(
-                    "UPDATE public.economy_users SET xp = xp + $3, updated_at = NOW() "
-                    "WHERE user_id = $1 AND guild_id = $2", user_id, guild_id, reward_xp
-                )
-            return True
 
 
 async def get_achievements(pool, user_id, guild_id):

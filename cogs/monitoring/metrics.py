@@ -65,7 +65,3 @@ async def collect_health_snapshot(bot) -> HealthSnapshot:
         uptime_seconds=max(0, int(time.time() - getattr(bot, "process_start_time", time.time()))),
         checked_at=datetime.now(timezone.utc),
     )
-
-
-def update_health_metrics(snapshot: HealthSnapshot) -> None:
-    return None

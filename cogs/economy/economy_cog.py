@@ -2,7 +2,6 @@ import discord
 from discord.ext import commands
 from cogs.economy import db
 import json
-import os
 import time
 import random
 from datetime import datetime, timezone

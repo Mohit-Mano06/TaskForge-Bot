@@ -1,10 +1,8 @@
-import discord
 from discord.ext import commands
 from mistralai.client import Mistral
 import os
 import random
 import time
-import datetime
 
 class Utility (commands.Cog):
     def __init__(self,bot):
@@ -84,7 +82,4 @@ class Utility (commands.Cog):
         await ctx.send("\n".join(status_lines))
 
 async def setup(bot):
-    # Initialize start_time with timezone-aware datetime
-    if not hasattr(bot, 'start_time'):
-        bot.start_time = datetime.datetime.now(datetime.timezone.utc)
     await bot.add_cog(Utility(bot))

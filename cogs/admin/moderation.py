@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import json
 import os
 from .logging import send_log
-from cogs.admin.config import ADMIN_ROLE_IDS, OWNER_IDS, user_has_admin_access
+from cogs.admin.config import user_has_admin_access
 
 async def is_bot_admin_check(ctx):
     return user_has_admin_access(ctx.author)
@@ -17,7 +17,7 @@ is_bot_admin = commands.check(is_bot_admin_check)
 class Moderation(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self.warnings_path = os.path.join(os.path.dirname(__file__), "warnings.json")
+        self.warnings_path = os.path.join("data", "warnings.json")
     
     def load_warnings(self):
         if not os.path.exists(self.warnings_path):
@@ -41,7 +41,7 @@ class Moderation(commands.Cog):
         
         deleted = await ctx.channel.purge(limit=amount+1)
 
-        confirmation = await ctx.send(
+        await ctx.send(
             f"🧹 Deleted {len(deleted)-1} messages.",
             delete_after=5
         )

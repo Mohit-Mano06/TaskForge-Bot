@@ -1,6 +1,5 @@
 import discord
 from discord.ext import commands
-import math
 
 class HelpSelect(discord.ui.Select):
     def __init__(self, bot, cog_commands, ctx):

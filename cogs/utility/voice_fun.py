@@ -25,7 +25,7 @@ class VoiceFun(commands.Cog):
             if not isinstance(channel, discord.VoiceChannel):
                 return None, None, "Invalid voice channel."
 
-            channels.append
+            channels.append(channel)
 
         if len(channels) > 2:
             return None, None, "You can only specify up to 2 voice channels."
@@ -147,7 +147,6 @@ class VoiceFun(commands.Cog):
         # Validate destination 
 
         destination_perms = destination.permissions_for(bot_member)
-        member_perms = destination.permissions_for(member)
 
         if not destination_perms.view_channel or not destination_perms.move_members or not destination_perms.connect:
             return await ctx.send("❌ I do not have permission to View Channel, Move Members, and Connect to the destination channel.")
