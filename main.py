@@ -3,10 +3,7 @@
 # License: MIT
 
 import os
-import sys
 import time
-import datetime
-import asyncio
 import traceback
 import discord
 from discord.ext import commands
@@ -14,7 +11,6 @@ from mistralai.client import Mistral
 
 import database
 import asyncpg
-import wavelink
 from utils.logger import send_log
 from utils.bot_logger import log_print, RICH_ENABLED, rich_terminal
 from cogs.admin.config import OWNER_IDS, DEV_GUILD_ID
@@ -94,23 +90,9 @@ class TaskForgeBot(commands.Bot):
             log_print("Closing database pool...")
             await self.db_pool.close()
 
-        if getattr(self, 'lavalink_connected', False):
-            log_print("Closing Lavalink connection...")
-            await wavelink.Pool.close()
-
         await super().close()
 
 bot = TaskForgeBot()
-
-@bot.listen("on_wavelink_node_ready")
-async def on_lavalink_node_ready(payload):
-    bot.lavalink_connected = True
-    log_print(f"✅ Lavalink node ready: {payload.node.identifier}", "success")
-
-@bot.listen("on_wavelink_node_disconnected")
-async def on_lavalink_node_disconnected(payload):
-    bot.lavalink_connected = False
-    log_print(f"⚠️ Lavalink node disconnected: {payload.node.identifier}", "warning")
 
 @bot.event
 async def on_ready():
@@ -120,9 +102,6 @@ async def on_ready():
         return
     
     bot.init_done = True
-    if not hasattr(bot, 'start_time'):
-        bot.start_time = datetime.datetime.now(datetime.timezone.utc)
-    
     log_print(f"Logged in as {bot.user} (Initial Setup)", "success")
 
     channel = bot.get_channel(ALLOWED_CHANNEL_ID)
@@ -148,25 +127,6 @@ async def on_ready():
 
 @bot.event
 async def setup_hook():
-    lavalink_host = os.getenv("LAVALINK_HOST")
-    lavalink_port = os.getenv("LAVALINK_PORT", "2333")
-    lavalink_password = os.getenv("LAVALINK_PASSWORD")
-    bot.lavalink_connected = False
-    if lavalink_host and lavalink_password:
-        try:
-            node = wavelink.Node(
-                uri=f"http://{lavalink_host}:{lavalink_port}",
-                password=lavalink_password,
-            )
-            log_print(f"Connecting to Lavalink at {lavalink_host}:{lavalink_port}...")
-            await wavelink.Pool.connect(nodes=[node], client=bot)
-            bot.lavalink_connected = True
-            log_print("✅ Lavalink node connected", "success")
-        except Exception as e:
-            log_print(f"⚠️ Lavalink unavailable; legacy music remains active: {e}", "warning")
-    else:
-        log_print("⚠️ Lavalink environment is incomplete; skipping Lavalink connection.", "warning")
-
     # PostgreSQL is required for all persistent bot data.
     db_url = os.getenv("DATABASE_URL")
     if db_url:

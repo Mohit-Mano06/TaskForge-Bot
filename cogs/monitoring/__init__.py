@@ -1,1 +1,1 @@
-"""Monitoring metrics and HTTP endpoints for TaskForge."""
+"""Monitoring metrics for TaskForge."""

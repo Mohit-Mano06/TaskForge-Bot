@@ -11,6 +11,8 @@ This document outlines the folder structure and the purpose of each file in the 
 | `requirements.txt`  | Python library dependencies.                                                |
 | `README.md`         | Setup instructions and feature overview.                                    |
 | `start.bat`         | Windows batch script to launch the bot.                                     |
+| `Dockerfile`        | Bot image with FFmpeg and Deno.                                             |
+| `docker-compose.yml`| Runs the bot and PostgreSQL.                                                |
 
 ## 🧰 Utilities Directory (`/utils`)
 
@@ -29,7 +31,6 @@ Modular extensions grouped by functionality.
 AI-powered features leveraging the Mistral SDK.
 
 - `assistant.py`: Personal AI assistant with conversation memory (`$chat`).
-- `chat.py`: Multi-turn bot interactions and roast battles (`$talktamabot`, `$roasttamabot`).
 - `insights.py`: AI-driven server insights (`$obsessions`) and concept explanations (`$explain`).
 
 ### 📁 `cogs/music/`
@@ -38,7 +39,6 @@ High-performance audio engine.
 
 - `player.py`: Core `yt-dlp` & `FFmpeg` playback system with queueing.
 - `dj.py`: AI-powered playlist generation and auto-queueing (`$dj`).
-- `ffmpeg/`: Local binaries for audio processing.
 
 ### 📁 `cogs/admin/`
 
@@ -47,7 +47,7 @@ Server management and security.
 - `moderation.py`: Server control (kick, ban, purge, warn, lock).
 - `logging.py`: Cross-server moderation event logging.
 - `config.py`: Hardcoded settings (admin roles, channel IDs).
-- `warnings.json`: Persistent storage for member warnings.
+- Member warnings are stored in `data/warnings.json`.
 
 ### 📁 `cogs/general/`
 

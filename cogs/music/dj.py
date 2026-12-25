@@ -55,12 +55,6 @@ class AIDJ(commands.Cog):
         - No extra text
         """
     
-    def extract_song_count(text):
-        match = re.search(r"\b(\d+)\b", text)
-        if match:
-            return int(match.group(1))
-        return 5
-
     @commands.command()
     async def dj(self, ctx, *, question: str):
         """AI DJ Command - Generates and plays a themed playlist"""

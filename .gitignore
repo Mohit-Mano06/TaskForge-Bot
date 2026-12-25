@@ -21,3 +21,11 @@ r6_tracker.py
 
 
 data/reminder.json
+
+
+# Runtime state written by the bot
+data/maintenance.json
+data/health_watch.json
+data/giveaway_entries.json
+data/warnings.json
+cookies.txt

@@ -1,4 +1,3 @@
-import discord
 import os
 import re
 from discord.ext import commands

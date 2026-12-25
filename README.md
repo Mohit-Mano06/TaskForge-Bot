@@ -17,7 +17,7 @@
 
 ### 🎵 High-Fidelity Music Experience
 
-- **Crystal Clear Audio**: YouTube streaming powered by `yt-dlp` and local `FFmpeg` processing for zero-lag playback.
+- **Crystal Clear Audio**: YouTube streaming powered by `yt-dlp` and `FFmpeg` processing for zero-lag playback.
 - **Intelligent Queueing**: Full support for adding, skipping, pausing, and clearing track queues.
 - **Voice Stats**: Monitor your voice connection quality in real-time with `$vcstat`.
 
@@ -56,7 +56,7 @@
 ## ℹ️ Bot Information
 
 - **Library**: `discord.py`
-- **Language**: Python 3.12+
+- **Language**: Python 3.14+
 - **AI Provider**: Mistral AI
 - **Voice Engine**: FFmpeg + YouTube streaming support
 - **Database**: PostgreSQL-ready economy and leaderboard storage
@@ -84,15 +84,7 @@ All commands use the `$` prefix.
 - `$queue`: Show the queue.
 - `$clear` / `$stop`: Clear or stop playback.
 
-Music backend selection is configured in `data/music_config.json`:
-
-```json
-{
-  "backend": "ytdlp"
-}
-```
-
-Set `backend` to `lavalink` to test Lavalink playback. The optional `MUSIC_BACKEND` environment variable overrides this file. Lavalink connection credentials remain in `.env`.
+Playback uses `yt-dlp` and FFmpeg. To use YouTube cookies, put `cookies.txt` in `data/`.
 
 ### 💰 Economy
 
@@ -173,45 +165,62 @@ Set `backend` to `lavalink` to test Lavalink playback. The optional `MUSIC_BACKE
 
 ## ⚙️ Installation & Setup
 
-1. **Clone the repository**:
+### Docker (recommended for a home server)
+
+Needs Docker Engine with the Compose plugin. The image includes FFmpeg, and Compose runs PostgreSQL alongside the bot.
+
+1. Clone the repository:
 
    ```bash
    git clone https://github.com/Mohit-Mano06/TaskForge-Bot.git
+   cd TaskForge-Bot
    ```
 
-2. **Install dependencies**:
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-   Or with `uv`:
-
-   ```bash
-   uv sync
-   ```
-
-3. **Create a `.env` file**:
+2. Create a `.env` file:
 
    ```env
    TOKEN=your_discord_bot_token
    MISTRAL_TOKEN=your_mistral_api_key
-   DATABASE_URL=postgresql://taskforge:your_password@127.0.0.1:5432/taskforge
+   ALLOWED_CHANNEL_ID=your_status_channel_id
+   POSTGRES_PASSWORD=letters_and_numbers_only
    ```
 
-   On the Oracle VM, point `DATABASE_URL` at the PostgreSQL instance TaskForge will use. Create the database and user first, and grant the user permission to create tables in the `public` schema. The bot creates all ten active tables automatically at startup and will stop with an error if PostgreSQL is unavailable or schema initialization fails.
+   Compose builds `DATABASE_URL` from `POSTGRES_PASSWORD`, so avoid characters that need URL encoding.
 
-   For an empty database, no separate schema command is required. `economy_schema.sql` is also provided as a manual bootstrap/reference script. If you have existing data in a previous Supabase project that must be retained, migrate it before removing that source; the optional one-time importer only copies bot state and activity data.
-
-4. **Set up FFmpeg**:
-
-   Install FFmpeg on the Oracle VM and make sure the `ffmpeg` executable is available on `PATH`.
-
-5. **Run the bot**:
+3. Start it:
 
    ```bash
-   python main.py
+   docker compose up -d --build
+   docker compose logs -f bot
    ```
+
+The bot restarts after crashes and reboots (keep the Docker service enabled with `sudo systemctl enable docker`). If your host user is not UID 1000, add `PUID` and `PGID` (from `id -u` and `id -g`) to `.env`.
+
+On a laptop, set `HandleLidSwitch=ignore` in `/etc/systemd/logind.conf` so closing the lid does not suspend it.
+
+**Data:** bot state lives in `./data`, the database in the `postgres_data` volume. `docker compose down -v` deletes the database.
+
+**Moving an existing database:** dump it on the old server, copy the file over, and restore it before starting the bot:
+
+```bash
+# old server
+pg_dump --no-owner --no-privileges "$DATABASE_URL" > taskforge.sql
+# new server
+docker compose up -d db
+docker compose exec -T db psql -U taskforge -d taskforge < taskforge.sql
+docker compose up -d --build
+```
+
+Also copy the old `data/` folder, and `cogs/admin/warnings.json` to `data/warnings.json` if it exists.
+
+**Updating:** `git pull && docker compose up -d --build`. When YouTube playback breaks, update yt-dlp with `uv lock --upgrade-package yt-dlp --upgrade-package yt-dlp-ejs`, then rebuild.
+
+### Without Docker
+
+1. Install Python 3.14+, [uv](https://docs.astral.sh/uv/), FFmpeg and [Deno](https://deno.com/) (yt-dlp needs it for YouTube), with `ffmpeg` and `deno` on `PATH`.
+2. Run `uv sync`.
+3. Create `.env` as above, with `DATABASE_URL=postgresql://user:password@127.0.0.1:5432/taskforge` in place of `POSTGRES_PASSWORD`.
+4. Run `uv run python main.py`.
 
 ---
 

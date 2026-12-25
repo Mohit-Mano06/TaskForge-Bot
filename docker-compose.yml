@@ -1,0 +1,42 @@
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    # Matches the owner of ./data on the host so the bot can write to it
+    user: "${PUID:-1000}:${PGID:-1000}"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://taskforge:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/taskforge
+      HOME: /tmp
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      db:
+        condition: service_healthy
+    init: true
+    # SIGINT lets the bot post its offline message before exiting
+    stop_signal: SIGINT
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: taskforge
+      POSTGRES_DB: taskforge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taskforge -d taskforge"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+volumes:
+  postgres_data:

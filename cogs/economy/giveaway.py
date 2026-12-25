@@ -176,9 +176,6 @@ class GiveawayCog(commands.Cog):
             )
             return row is not None
 
-    async def _send_giveaway_message(self, guild, channel, message_text):
-        return await channel.send(message_text)
-
     def _get_channel_for_giveaway(self, guild, guild_id):
         state = self._guild_state(guild_id)
         channel_id = state.get("channel_id")
@@ -287,7 +284,7 @@ class GiveawayCog(commands.Cog):
 
             await channel.send(final_message)
 
-    def _schedule_giveaway_tasks(self, guild_id, starts_at, closes_at):
+    def _schedule_giveaway_tasks(self, guild_id, closes_at):
         closes_at = self._as_utc(closes_at)
         now = datetime.now(timezone.utc)
         # Reminder before close
@@ -395,7 +392,7 @@ class GiveawayCog(commands.Cog):
         self._save_state()
 
         # This is the place to change when the giveaway closes in IST.
-        self._schedule_giveaway_tasks(guild_id, started_at, closes_at)
+        self._schedule_giveaway_tasks(guild_id, closes_at)
 
         await ctx.send(
             "✅ Giveaway started. The entry message is live and reacting with 🎉 adds a participant."

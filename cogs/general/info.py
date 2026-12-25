@@ -1,5 +1,6 @@
+import platform
+
 import discord
-import datetime
 from discord.ext import commands
 
 class Info(commands.Cog):
@@ -27,7 +28,7 @@ class Info(commands.Cog):
             "**Bot Statistics:**\n"
             f"• **Total Commands:** `{len(self.bot.commands)}` commands loaded\n"
             f"• **Library:** `discord.py` (v{discord.__version__})\n"
-            "• **Language:** `Python 3.14.3` (Dedicated Oracle VM)\n\n"
+            f"• **Language:** `Python {platform.python_version()}` (Self-hosted)\n\n"
             "*Use `$help` to explore all my capabilities.*"
         )
         await ctx.send(msg)
