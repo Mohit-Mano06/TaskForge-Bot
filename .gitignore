@@ -29,3 +29,7 @@ data/health_watch.json
 data/giveaway_entries.json
 data/warnings.json
 cookies.txt
+
+# Local notes
+entervm.txt
+POSTGRES_MIGRATION_NOTES.md
