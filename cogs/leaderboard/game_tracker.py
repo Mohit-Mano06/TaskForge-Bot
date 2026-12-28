@@ -19,6 +19,21 @@ def format_duration(seconds: int) -> str:
     return f"{minutes}m" if minutes else "<1m"
 
 
+def find_members(guild: discord.Guild, text: str) -> list[discord.Member]:
+    """Members matching an ID, or all or part of a name (capitals don't matter)."""
+    digits = text.strip("<@!>")
+    if digits.isdigit() and (member := guild.get_member(int(digits))):
+        return [member]
+    wanted = text.casefold()
+    names = {
+        member: [n.casefold() for n in (member.name, member.global_name, member.nick) if n]
+        for member in guild.members
+        if not member.bot
+    }
+    exact = [member for member, known in names.items() if wanted in known]
+    return exact or [member for member, known in names.items() if any(wanted in n for n in known)]
+
+
 class GameTracker(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -100,14 +115,27 @@ class GameTracker(commands.Cog):
         """Game activity tracking"""
         await ctx.send(f"Try `{ctx.prefix}games report` or `{ctx.prefix}games report @member 30`.")
 
-    @games_group.command(name="report", usage="$games report [member] [days]")
+    @games_group.command(name="report", usage="$games report [name] [days]")
     @commands.guild_only()
-    async def games_report(self, ctx, member: discord.Member | None = None, days: int = 7):
+    async def games_report(self, ctx, member: str | None = None, days: int = 7):
         """Show what a member played and when (others' reports need Manage Server)"""
         # /games report: picking a member doesn't ping them, and only you see the reply.
         # `ephemeral` has no effect on the $ version.
         await ctx.defer(ephemeral=True)
-        member = member or ctx.author
+        if member and member.isdigit() and len(member) <= 3:  # "$games report 30"
+            member, days = None, int(member)
+        if member is None:
+            member = ctx.author
+        else:
+            matches = find_members(ctx.guild, member)
+            if len(matches) != 1:
+                if matches:
+                    found = ", ".join(discord.utils.escape_markdown(m.name) for m in matches[:10])
+                    problem = f"Several members match: {found}. Type more of the name."
+                else:
+                    problem = "No member matches that name."
+                return await ctx.send(f"❌ {problem}", ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
+            member = matches[0]
         if member != ctx.author and not (
             ctx.author.guild_permissions.manage_guild or await self.bot.is_owner(ctx.author)
         ):
