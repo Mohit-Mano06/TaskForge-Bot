@@ -152,7 +152,7 @@ Playback uses `yt-dlp` and FFmpeg. To use YouTube cookies, put `cookies.txt` in 
 
 ### 🎮 Game Activity
 
-- `$games report [@member] [days]`: Time per game and recent sessions (default 7 days). Viewing someone else needs Manage Server.
+- `$games report [@member] [days]`: Time per game and recent sessions (default 7 days). Viewing someone else needs Manage Server. `/games report` does the same without pinging anyone, and only you see the reply (run `$sync` once to register it).
 - Requires **Presence Intent** (Developer Portal → your app → Bot → Privileged Gateway Intents). The bot will not start without it.
 
 ### 📩 Social
