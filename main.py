@@ -51,6 +51,7 @@ intents = discord.Intents.default()
 intents.message_content = True
 intents.voice_states = True
 intents.members = True
+intents.presences = True  # Privileged: enable "Presence Intent" in the Developer Portal
 log_print("Intents configured.")
 
 if ENVIRONMENT == "testing":
@@ -174,6 +175,7 @@ async def setup_hook():
         "cogs.system",
         "cogs.leaderboard.leaderboard_tracker",
         "cogs.leaderboard.leaderboard_commands",
+        "cogs.leaderboard.game_tracker",
         "cogs.economy.economy_cog",
         "cogs.economy.advanced",
         "cogs.economy.giveaway"
