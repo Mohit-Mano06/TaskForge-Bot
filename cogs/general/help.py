@@ -94,6 +94,7 @@ class Help(commands.Cog):
             "GiveawayCog": "Economy",
             "LeaderboardCommands": "Leaderboard",
             "LeaderboardTracker": "Leaderboard",
+            "GameTracker": "Leaderboard",
             "Confession": "Social",
             "Announcement": "General",
             "SetupGuide": "General",

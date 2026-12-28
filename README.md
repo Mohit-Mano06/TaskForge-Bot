@@ -150,6 +150,11 @@ Playback uses `yt-dlp` and FFmpeg. To use YouTube cookies, put `cookies.txt` in 
 - `$leaderboard channels`: Most active channels.
 - `$leaderboard sync [limit]`: Pull in leaderboard history.
 
+### 🎮 Game Activity
+
+- `$games report [@member] [days]`: Time per game and recent sessions (default 7 days). Viewing someone else needs Manage Server.
+- Requires **Presence Intent** (Developer Portal → your app → Bot → Privileged Gateway Intents). The bot will not start without it.
+
 ### 📩 Social
 
 - `$confession <message>` / `$confess`: Send an anonymous confession.

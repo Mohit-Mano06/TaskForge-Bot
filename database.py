@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import datetime
 import aiofiles
 import asyncpg
 from dotenv import load_dotenv
@@ -34,6 +35,19 @@ async def ensure_app_schema(pool: asyncpg.Pool):
                 messages_count bigint NOT NULL DEFAULT 0,
                 PRIMARY KEY (guild_id, channel_id)
             );
+            CREATE TABLE IF NOT EXISTS public.game_sessions (
+                id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                guild_id text NOT NULL,
+                user_id text NOT NULL,
+                game_name text NOT NULL,
+                started_at timestamptz NOT NULL,
+                last_seen_at timestamptz NOT NULL,
+                ended_at timestamptz
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS game_sessions_open_idx
+                ON public.game_sessions (guild_id, user_id, game_name) WHERE ended_at IS NULL;
+            CREATE INDEX IF NOT EXISTS game_sessions_user_idx
+                ON public.game_sessions (guild_id, user_id, started_at);
             """
         )
 
@@ -233,6 +247,88 @@ async def bulk_update_leaderboard_stats(pool: asyncpg.Pool | None, guild_id: str
             if count:
                 await update_channel_stat(pool, guild_id, channel_id, count)
     return True
+
+
+# ==========================================
+# GAME SESSIONS
+# ==========================================
+
+async def sync_game_sessions(
+    pool: asyncpg.Pool,
+    playing: dict[tuple[str, str], set[str]],
+    now: datetime,
+    member: tuple[str, str] | None = None,
+    stale: bool = False,
+):
+    """Make the open sessions match what is being played.
+
+    `playing` maps (guild_id, user_id) to game names. With `member`, only that
+    member's sessions are touched. With `stale`, sessions that are no longer
+    running end when they were last seen, because the real end time is unknown.
+    """
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            query = "SELECT id, guild_id, user_id, game_name FROM public.game_sessions WHERE ended_at IS NULL"
+            rows = await conn.fetch(query + " AND guild_id = $1 AND user_id = $2", *member) if member else await conn.fetch(query)
+
+            wanted = {(*key, game) for key, games in playing.items() for game in games}
+            running = {(r["guild_id"], r["user_id"], r["game_name"]): r["id"] for r in rows}
+
+            stopped = [running[key] for key in running.keys() - wanted]
+            if stopped:
+                await conn.execute(
+                    "UPDATE public.game_sessions SET ended_at = CASE WHEN $3 THEN last_seen_at ELSE $2 END WHERE id = ANY($1::bigint[])",
+                    stopped, now, stale,
+                )
+            continuing = [running[key] for key in running.keys() & wanted]
+            if continuing:
+                await conn.execute(
+                    "UPDATE public.game_sessions SET last_seen_at = $2 WHERE id = ANY($1::bigint[])",
+                    continuing, now,
+                )
+            await conn.executemany(
+                """
+                INSERT INTO public.game_sessions (guild_id, user_id, game_name, started_at, last_seen_at)
+                VALUES ($1, $2, $3, $4, $4)
+                """,
+                [(*key, now) for key in wanted - running.keys()],
+            )
+
+
+async def close_stale_game_sessions(pool: asyncpg.Pool):
+    """End sessions left open by a previous run of the bot."""
+    await pool.execute("UPDATE public.game_sessions SET ended_at = last_seen_at WHERE ended_at IS NULL")
+
+
+async def get_game_totals(pool: asyncpg.Pool, guild_id: str, user_id: str, since: datetime) -> list:
+    rows = await pool.fetch(
+        """
+        SELECT game_name,
+               SUM(EXTRACT(EPOCH FROM COALESCE(ended_at, last_seen_at) - GREATEST(started_at, $3)))::bigint AS seconds,
+               COUNT(*) AS sessions
+        FROM public.game_sessions
+        WHERE guild_id = $1 AND user_id = $2 AND COALESCE(ended_at, last_seen_at) >= $3
+        GROUP BY game_name
+        ORDER BY seconds DESC
+        """,
+        str(guild_id), str(user_id), since,
+    )
+    return [dict(row) for row in rows]
+
+
+async def get_recent_game_sessions(pool: asyncpg.Pool, guild_id: str, user_id: str, since: datetime, limit: int = 10) -> list:
+    rows = await pool.fetch(
+        """
+        SELECT game_name, started_at, ended_at,
+               EXTRACT(EPOCH FROM COALESCE(ended_at, last_seen_at) - started_at)::bigint AS seconds
+        FROM public.game_sessions
+        WHERE guild_id = $1 AND user_id = $2 AND COALESCE(ended_at, last_seen_at) >= $3
+        ORDER BY started_at DESC
+        LIMIT $4
+        """,
+        str(guild_id), str(user_id), since, limit,
+    )
+    return [dict(row) for row in rows]
 
 
 # ==========================================
